@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping
 
+from ..config.runtime import force_direct
 from ..payment.adapters import FunctionPaymentAdapter, PaymentAdapterRegistry
 from ..payment.catalog import (
     PAYMENT_METHODS as CATALOG_METHODS,
@@ -229,7 +230,7 @@ def _resolve_proxy_pool_routes(
                 }
             )
     supplied = values.get("payment_route_plan")
-    if isinstance(supplied, PaymentRoutePlan):
+    if isinstance(supplied, PaymentRoutePlan) and not force_direct(source):
         plan = supplied
     else:
         plan = PaymentRoutePlanner(source).plan(
@@ -241,7 +242,7 @@ def _resolve_proxy_pool_routes(
         raise ValueError(f"payment route plan method mismatch: {plan.payment_method} != {method}")
 
     countries_supplied = isinstance(values.get("stage_proxy_countries"), Mapping)
-    routed = {**values, **plan.to_adapter_options()}
+    routed = plan.apply_to_options(values)
     routed.pop("checkout_proxy_pool", None)
     routed.pop("approve_proxy_pool", None)
     routed.pop("stage_proxy_pools", None)

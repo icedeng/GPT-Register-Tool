@@ -28,6 +28,7 @@ from urllib.parse import urlparse
 
 import requests
 
+from ..config.runtime import force_direct
 from ..kernel.native_loader import load_native_module
 from .base import _LOGGER, _as_bool, _config_data, _protocol_cfg, _redact_sensitive_text, safe_int
 
@@ -545,11 +546,12 @@ def extract_link_via_server(
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
+    direct = force_direct(_config_data(runtime_config))
     payload = _build_request_payload(
         method,
         token,
         cfg=cfg,
-        proxy=str(proxy or "").strip(),
+        proxy="" if direct else str(proxy or "").strip(),
         auth_context=auth_context,
         options=opts,
     )
@@ -564,13 +566,16 @@ def extract_link_via_server(
                 cfg.verify_tls,
             )
         else:
-            response = requests.post(
-                url,
-                json=payload,
-                headers=headers,
-                timeout=cfg.timeout_seconds,
-                verify=cfg.verify_tls,
-            )
+            if direct:
+                with requests.Session() as session:
+                    session.trust_env = False
+                    response = session.post(
+                        url, json=payload, headers=headers, timeout=cfg.timeout_seconds, verify=cfg.verify_tls
+                    )
+            else:
+                response = requests.post(
+                    url, json=payload, headers=headers, timeout=cfg.timeout_seconds, verify=cfg.verify_tls
+                )
             status_code = int(response.status_code)
             try:
                 body = response.json()

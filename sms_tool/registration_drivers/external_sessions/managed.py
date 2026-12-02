@@ -159,7 +159,11 @@ class CloakBrowserSession(ConnectedPlaywrightSession):
             from cloakbrowser import launch, launch_persistent_context
         except ImportError as exc:
             raise BrowserRegistrationError("browser_dependency_missing", "cloakbrowser") from exc
-        raw_proxy = normalize_proxy_url(self.proxy) if bool(self.driver_config.get("use_proxy", True)) else ""
+        from ...config.runtime import force_direct
+
+        raw_proxy = ""
+        if not force_direct() and bool(self.driver_config.get("use_proxy", True)):
+            raw_proxy = normalize_proxy_url(self.proxy)
         hop_proxy = str(self.driver_config.get("hop_proxy") or "").strip() or None
         proxy = raw_proxy
         if raw_proxy and (hop_proxy or os.environ.get("GPT_PROXY_CHAIN_HOP") or os.environ.get("PROXY_CHAIN_HOP")):
@@ -302,7 +306,11 @@ class CamoufoxBrowserSession(ConnectedPlaywrightSession):
             from camoufox.sync_api import Camoufox
         except ImportError as exc:
             raise BrowserRegistrationError("browser_dependency_missing", "camoufox") from exc
-        raw_proxy = self.proxy if bool(self.driver_config.get("use_proxy", True)) else ""
+        from ...config.runtime import force_direct
+
+        raw_proxy = ""
+        if not force_direct() and bool(self.driver_config.get("use_proxy", True)):
+            raw_proxy = self.proxy
         # Bridge the proxy for browser consumption.  Camoufox (Firefox) cannot
         # consume authenticated HTTP proxies directly; proxy_for_browser creates
         # a local SOCKS5 endpoint that the browser can use.  This matches the
@@ -621,6 +629,10 @@ class RoxyBrowserSession(ConnectedPlaywrightSession):
         return result
 
     def __enter__(self):
+        from ...config.runtime import force_direct
+
+        if force_direct():
+            raise BrowserRegistrationError("direct_egress_unavailable", "roxy_profile_proxy_is_externally_managed")
         # Default matches config.json's roxy.api_base (50000); 50100 was wrong
         # and would silently point at a dead port whenever api_base is absent.
         self.api_base = str(self.driver_config.get("api_base") or "http://127.0.0.1:50000").rstrip("/")

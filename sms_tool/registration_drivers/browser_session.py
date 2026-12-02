@@ -94,23 +94,28 @@ class PlaywrightBrowserSession:
         self.stealth_status: dict[str, Any] = {"playwright_stealth": False}
 
     def __enter__(self) -> "PlaywrightBrowserSession":
+        from ..config.runtime import force_direct
+
+        direct = force_direct()
         try:
             from playwright.sync_api import sync_playwright
         except ImportError as exc:
             raise RuntimeError("browser_dependency_missing:playwright") from exc
         try:
             self._playwright = sync_playwright().start()
-            effective_proxy = self.proxy
-            if self.proxy and (os.environ.get("GPT_PROXY_CHAIN_HOP") or os.environ.get("PROXY_CHAIN_HOP")):
+            effective_proxy = None if direct else self.proxy
+            if effective_proxy and (os.environ.get("GPT_PROXY_CHAIN_HOP") or os.environ.get("PROXY_CHAIN_HOP")):
                 from ..proxy.bridge import open_browser_proxy_bridge
 
-                effective_proxy, self._proxy_closer, _bridge = open_browser_proxy_bridge(self.proxy)
+                effective_proxy, self._proxy_closer, _bridge = open_browser_proxy_bridge(effective_proxy)
             browser_proxy = _playwright_proxy(effective_proxy)
             if self.user_data_dir:
                 import pathlib
 
                 pathlib.Path(self.user_data_dir).mkdir(parents=True, exist_ok=True)
                 launch_kwargs: dict[str, Any] = {"headless": self.headless}
+                if direct:
+                    launch_kwargs["args"] = ["--no-proxy-server"]
                 if browser_proxy:
                     launch_kwargs["proxy"] = browser_proxy
                 self.context = self._playwright.chromium.launch_persistent_context(
@@ -123,7 +128,9 @@ class PlaywrightBrowserSession:
                 self.browser = getattr(self.context, "browser", None) or self.context
                 self._persistent = True
             else:
-                launch_kwargs = {"headless": self.headless}
+                launch_kwargs: dict[str, Any] = {"headless": self.headless}
+                if direct:
+                    launch_kwargs["args"] = ["--no-proxy-server"]
                 if browser_proxy:
                     launch_kwargs["proxy"] = browser_proxy
                 launched = self._playwright.chromium.launch(**launch_kwargs)

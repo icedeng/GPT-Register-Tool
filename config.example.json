@@ -6,6 +6,7 @@
   "mailbox_proxy": "http://proxy.example:8080",
   "mailbox_proxy_pool": [],
   "proxy": {
+    "force_direct": false,
     "registration": "",
     "browser_registration_pool": [],
     "protocol_registration_pool": [],

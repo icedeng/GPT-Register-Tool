@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
+from ..config.runtime import force_direct
 from .catalog import PAYMENT_METHODS, normalize_payment_method
 from .flow import PaymentStage, STAGE_ORDER, normalize_payment_stage, payment_flow_profile
 from ..proxy.entry import parse_proxy_list, resolve_proxy_value
@@ -120,6 +121,7 @@ class PaymentRoutePlan:
     selected: Mapping[str, str]
     attempts: Mapping[str, tuple[dict[str, Any], ...]] = field(default_factory=lambda: MappingProxyType({}))
     coercions: tuple[dict[str, Any], ...] = ()
+    direct_only: bool = False
 
     @classmethod
     def empty(cls, payment_method: Any = "") -> "PaymentRoutePlan":
@@ -134,12 +136,18 @@ class PaymentRoutePlan:
         )
 
     def proxy_for(self, stage: Any, fallback: str = "") -> str:
+        if self.direct_only:
+            return ""
         normalized = route_stage(stage)
         return str(self.selected.get(normalized) or fallback or self.default_proxy or "")
 
     @property
     def checkout_proxy(self) -> str:
         return self.proxy_for(PaymentStage.CHECKOUT)
+
+    def apply_to_options(self, options: Mapping[str, Any]) -> dict[str, Any]:
+        source = _without_proxy_options(options) if self.direct_only else options
+        return {**source, **self.to_adapter_options()}
 
     def to_adapter_options(self) -> dict[str, Any]:
         selected = dict(self.selected)
@@ -192,6 +200,15 @@ class PaymentRoutePlan:
                 for stage, route in self.routes.items()
             },
         }
+
+
+def _without_proxy_options(options: Mapping[str, Any]) -> dict[str, Any]:
+    routing_keys = {"proxy", "proxy_pool", "stage_proxies", "stage_proxy_pools", "stage_routes", "auto_proxy_country"}
+    return {
+        key: value
+        for key, value in options.items()
+        if key not in routing_keys and not key.endswith(("_proxy", "_proxy_pool"))
+    }
 
 
 class PaymentRoutePlanner:
@@ -247,6 +264,10 @@ class PaymentRoutePlanner:
         if not method:
             raise ValueError(f"unsupported payment method: {payment_method}")
         values = dict(options or {})
+        direct = force_direct(self.config)
+        if direct:
+            values = _without_proxy_options(values)
+            default_proxy = None
         automatic_country = bool(values.get("auto_proxy_country"))
         method_cfg = method_payment_config(self.config, method)
         profile = payment_flow_profile(method, method_cfg)
@@ -270,7 +291,7 @@ class PaymentRoutePlanner:
             if changed:
                 coercions.append({"field": "approve_country", "original": original, "coerced": countries["approve"]})
         injected_transport = values.get("transport") is not None
-        ignore_configured_routes = injected_transport or bool(shared_override)
+        ignore_configured_routes = direct or injected_transport or bool(shared_override)
         routing_method_cfg = {} if ignore_configured_routes else method_cfg
         named_pools = {} if ignore_configured_routes else self._named_pools()
         groups = self._legacy_groups(
@@ -464,6 +485,7 @@ class PaymentRoutePlanner:
             MappingProxyType(selected),
             MappingProxyType(attempts),
             tuple(coercions),
+            direct_only=direct,
         )
 
     def _named_pools(self) -> dict[str, tuple[str, ...]]:
@@ -599,6 +621,8 @@ class PaymentRoutePlanner:
 
 
 def payment_proxy_pools(config: Mapping[str, Any], payment_method: Any) -> dict[str, list[str]]:
+    if force_direct(config):
+        return {"checkout": [], "approve": []}
     method_cfg = method_payment_config(config, payment_method)
     _raw_protocol: object = config.get("protocol_payments")
     protocol: Mapping = _raw_protocol if isinstance(_raw_protocol, Mapping) else {}

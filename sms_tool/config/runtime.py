@@ -10,6 +10,7 @@ module owns the value.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -85,6 +86,7 @@ class RuntimeConfig:
 
 ConfigInput = RuntimeConfig | Mapping[str, Any] | None
 _CURRENT_CONFIG: ContextVar[RuntimeConfig | None] = ContextVar("sms_tool_runtime_config", default=None)
+_DIRECT_ONLY_ENV = "SMS_TOOL_FORCE_DIRECT"
 
 
 def resolve_runtime_config(value: ConfigInput = None, *, workflow: str | None = None) -> RuntimeConfig:
@@ -99,6 +101,27 @@ def resolve_runtime_config(value: ConfigInput = None, *, workflow: str | None = 
     )
     validate_config(config.data, workflow=workflow)
     return config
+
+
+def force_direct(config: Mapping[str, Any] | None = None) -> bool:
+    """Treat direct-only egress as an application policy, ahead of workflow routes."""
+    if os.environ.get(_DIRECT_ONLY_ENV) == "1":
+        return True
+    active = _CURRENT_CONFIG.get()
+    for data in (active.data if active is not None else None, config):
+        proxy = data.get("proxy") if isinstance(data, Mapping) else None
+        if isinstance(proxy, Mapping) and proxy.get("force_direct") is True:
+            return True
+    return False
+
+
+def activate_direct_egress() -> None:
+    """Apply the CLI policy to worker threads and subprocesses as well."""
+    os.environ[_DIRECT_ONLY_ENV] = "1"
+    for key in list(os.environ):
+        if key.lower() in {"http_proxy", "https_proxy", "all_proxy", "no_proxy", "ftp_proxy"}:
+            del os.environ[key]
+    os.environ["NO_PROXY"] = "*"
 
 
 def current_runtime_config() -> RuntimeConfig:

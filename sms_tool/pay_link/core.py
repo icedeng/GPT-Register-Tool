@@ -7,6 +7,7 @@ import uuid
 from typing import Any, Callable, Mapping
 
 from ..config import ConfigError, validate_config
+from ..config.runtime import force_direct
 from ..operation_journal import (
     PaymentOperationConflict,
     PaymentOperationStore,
@@ -97,7 +98,7 @@ def generate_payment_link(
     idempotency_key = str(options.pop("idempotency_key", "") or operation_id).strip()
     supplied_plan = options.pop("payment_route_plan", None)
     planning_error: Exception | None = None
-    plan = supplied_plan if isinstance(supplied_plan, PaymentRoutePlan) else None
+    plan = supplied_plan if isinstance(supplied_plan, PaymentRoutePlan) and not force_direct(source) else None
 
     try:
         validate_config(source, workflow="protocol_payments")
@@ -122,7 +123,7 @@ def generate_payment_link(
 
     assert plan is not None
     spec = PAYMENT_METHODS.get(method)
-    routed_options = {**options, **plan.to_adapter_options()}
+    routed_options = plan.apply_to_options(options)
     if isinstance(options.get("stage_proxy_countries"), Mapping):
         routed_options["stage_proxy_countries"] = dict(options["stage_proxy_countries"])
     routed_options["payment_route_plan"] = plan
@@ -227,7 +228,7 @@ def probe_payment_method(
     try:
         if not method:
             raise ValueError(f"unsupported payment method: {payment_method}")
-        if not isinstance(plan, PaymentRoutePlan):
+        if force_direct(source) or not isinstance(plan, PaymentRoutePlan):
             plan = PaymentRoutePlanner(source).plan(
                 method,
                 options=options,
@@ -241,7 +242,7 @@ def probe_payment_method(
         return capability_probe_failure(method or payment_method, _annotate_planning_failure(exc))
 
     assert isinstance(plan, PaymentRoutePlan)
-    options.update(plan.to_adapter_options())
+    options = plan.apply_to_options(options)
     options.pop("probe_only", None)
 
     if method == "team_trial":

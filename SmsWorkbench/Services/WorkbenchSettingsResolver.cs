@@ -6,8 +6,14 @@ namespace SmsWorkbench.Services
     /// </summary>
     public static class WorkbenchSettingsResolver
     {
+        public const string ForceDirectPath = "proxy.force_direct";
+
+        public static bool ForceDirect(ISettingsService settings) =>
+            bool.TryParse(settings.GetString(ForceDirectPath), out bool enabled) && enabled;
+
         public static string GetRegistrationProxy(ISettingsService settings)
         {
+            if (ForceDirect(settings)) return "";
             return BackendJson.FirstNonEmpty(
                 settings.GetString("proxy.registration"),
                 settings.GetString("registration_proxy"),
@@ -16,6 +22,7 @@ namespace SmsWorkbench.Services
 
         public static List<string> GetRegistrationProxyPool(ISettingsService settings)
         {
+            if (ForceDirect(settings)) return new List<string>();
             var values = new List<string>();
             string primary = GetRegistrationProxy(settings);
             if (primary.Length > 0)
@@ -32,6 +39,7 @@ namespace SmsWorkbench.Services
 
         public static string GetMailboxProxy(ISettingsService settings)
         {
+            if (ForceDirect(settings)) return "";
             return BackendJson.FirstNonEmpty(
                 settings.GetString("mailbox_proxy"),
                 settings.GetString("email_registration.mailbox_proxy"),

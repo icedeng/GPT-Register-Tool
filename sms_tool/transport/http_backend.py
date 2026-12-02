@@ -247,6 +247,12 @@ def capabilities() -> dict[str, object]:
 def _new_curl_session(proxy: str = "") -> Any:
     from curl_cffi import requests as curl_requests
 
+    from ..config.runtime import force_direct
+
+    if force_direct():
+        from curl_cffi import CurlOpt
+
+        return curl_requests.Session(trust_env=False, curl_options={CurlOpt.NOPROXY: "*"})
     session = curl_requests.Session()
     if proxy:
         session.proxies = {"http": proxy, "https": proxy}
@@ -382,6 +388,11 @@ class WreqSession:
     _sms_http_backend = "wreq"
 
     def __init__(self, *, proxy: str = "", impersonate: str = "") -> None:
+        from ..config.runtime import force_direct
+
+        self._direct_only = force_direct()
+        if self._direct_only:
+            proxy = ""
         module = wreq_module()
         client_class = wreq_client_class()
         if module is None or client_class is None:
@@ -476,7 +487,7 @@ class WreqSession:
         options["redirect"] = module.redirect.Policy.limited(30) if allow_redirects else module.redirect.Policy.none()
         proxies = kwargs.pop("proxies", None) or self.proxies
         proxy = proxies.get(_scheme(url)) or proxies.get("all")
-        if proxy:
+        if proxy and not self._direct_only:
             options["proxy"] = module.Proxy.all(proxy)
         if kwargs:
             raise TypeError(f"wreq backend 不支持请求参数: {', '.join(sorted(kwargs))}")

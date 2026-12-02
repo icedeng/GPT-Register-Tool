@@ -152,6 +152,8 @@ def _validate_proxy_section(config: Mapping[str, Any], errors: list[str]) -> Non
     if proxy is not None and not isinstance(proxy, Mapping):
         errors.append("proxy must be an object")
     if isinstance(proxy, Mapping):
+        if "force_direct" in proxy and type(proxy["force_direct"]) is not bool:
+            errors.append("proxy.force_direct must be a boolean")
         pool = proxy.get("pool", [])
         if pool is not None and not isinstance(pool, (list, tuple)):
             errors.append("proxy.pool must be an array")

@@ -368,8 +368,8 @@ def _run_one_row(
             default_proxy=proxy,
             pool_offset=index,
         )
-        kwargs = {**kwargs, **plan.to_adapter_options(), "payment_route_plan": plan}
-    checkout_route = plan.proxy_for("auth_gate") or plan.checkout_proxy or proxy
+        kwargs = plan.apply_to_options(kwargs)
+    checkout_route = plan.proxy_for("auth_gate", plan.checkout_proxy or proxy)
     if checkout_route:
         kwargs["checkout_proxy"] = checkout_route
 
@@ -772,7 +772,7 @@ def _cell_payment_kwargs(
         default_proxy=proxy,
         pool_offset=pool_index,
     )
-    routed = {**values, **plan.to_adapter_options(), "payment_route_plan": plan}
+    routed = plan.apply_to_options(values)
     routed.pop("checkout_proxy_pool", None)
     routed.pop("approve_proxy_pool", None)
     return routed

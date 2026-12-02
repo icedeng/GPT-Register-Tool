@@ -12,6 +12,8 @@ import re
 import sys
 from typing import Any, Callable
 
+from ..config.runtime import activate_direct_egress, force_direct
+
 #: Desktop -> backend proxy transport. The matching constants live in
 #: ``SmsWorkbench.Contracts/ProxyArgumentTransport.cs``; both sides are pinned to
 #: ``tests/fixtures/proxy_env_transport.json``.
@@ -38,6 +40,8 @@ def registration_proxy_lane(registration_driver: object, cfg: Any) -> str:
 def configured_registration_proxy(cfg: Any, registration_driver: object = None, tracker=None) -> str:
     from ..proxy.routing import proxy_pool_for
 
+    if force_direct(cfg):
+        return ""
     _raw_proxy_cfg: object = cfg.get("proxy")
     proxy_cfg: dict = _raw_proxy_cfg if isinstance(_raw_proxy_cfg, dict) else {}
     lane = registration_proxy_lane(registration_driver, cfg)
@@ -75,6 +79,14 @@ def apply_proxy_argument_transport(args) -> None:
 def normalize_proxy_args(args, cfg: Any) -> None:
     """Settle the proxy route: transport first, then explicitness, then default."""
     apply_proxy_argument_transport(args)
+    if force_direct(cfg):
+        for key in vars(args):
+            if key in {"proxy", "proxy_pool"} or key.endswith(("_proxy", "_proxy_pool")):
+                setattr(args, key, None)
+        args.proxy_explicit = False
+        args.auto_proxy_country = False
+        activate_direct_egress()
+        return
     args.proxy_explicit = bool(args.proxy)
     if not args.proxy:
         args.proxy = ((cfg.get("proxy") or {}).get("default") or "").strip() or None
@@ -101,6 +113,8 @@ def proxy_pool_values(
 ) -> list[str]:
     from ..proxy.routing import proxy_pool_for
 
+    if force_direct(cfg):
+        return []
     raw = str(getattr(args, "proxy_pool", "") or "").strip()
     values = [item.strip() for item in re.split(r"[\r\n,;]+", raw) if item.strip()]
     primary = str(getattr(args, "proxy", "") or "").strip()

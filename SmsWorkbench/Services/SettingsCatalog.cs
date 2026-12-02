@@ -176,6 +176,7 @@ namespace SmsWorkbench.Services
 
             Category(Loc.T("网络与支付"),
                 Section(Loc.T("基础网络"),
+                    Boolean("force_direct", Loc.T("强制直连（保留代理配置）"), WorkbenchSettingsResolver.ForceDirectPath, false),
                     // No prefilled proxy: a machine-specific localhost default in the box
                     // used to be saved as if the operator had typed it. Blank now stays
                     // blank and the backend resolves proxy.default / the lane pools.

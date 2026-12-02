@@ -100,93 +100,105 @@ namespace SmsWorkbench.Services
                     SetPath(root, ResolveProviderPath(field.Definition.JsonPath, selectedProvider), ToJsonValue(field));
                 }
 
-                // Blank stays blank. Writing a hardcoded localhost proxy here turned
-                // "the operator left this empty" into a persisted route that the
-                // desktop then forwarded as an explicit --proxy, which suppressed the
-                // backend's lane pools and pointed fresh installs at a proxy that need
-                // not exist. An empty box now means "let proxy.default, the lane pools
-                // and registration_network_preflight decide".
-                string registrationProxy = ProxyInputNormalizer.Normalize(
-                    Find(fields, "registration_proxy").Value.Trim());
-                string mailboxProxy = ProxyInputNormalizer.Normalize(
-                    Find(fields, "mailbox_proxy").Value.Trim());
-                string[] mailboxPool = ProxyInputNormalizer.NormalizeList(
-                        Find(fields, "mailbox_proxy_pool").Value)
-                    .Where(value => !string.Equals(value, mailboxProxy, StringComparison.OrdinalIgnoreCase))
-                    .ToArray();
-                var orderedMailboxPool = new List<string>();
-                if (mailboxProxy.Length > 0)
-                    orderedMailboxPool.Add(mailboxProxy);
-                orderedMailboxPool.AddRange(mailboxPool);
-                string[] registrationPool = ProxyInputNormalizer.NormalizeList(
-                        Find(fields, "registration_proxy_pool").Value)
-                    .Where(value => !string.Equals(value, registrationProxy, StringComparison.OrdinalIgnoreCase))
-                    .ToArray();
-                var orderedRegistrationPool = new List<string>();
-                if (registrationProxy.Length > 0)
-                    orderedRegistrationPool.Add(registrationProxy);
-                orderedRegistrationPool.AddRange(registrationPool);
-                string browserProxy = ProxyInputNormalizer.Normalize(
-                    Find(fields, "browser_registration_proxy").Value.Trim());
-                string[] browserPool = ProxyInputNormalizer.NormalizeList(
-                        Find(fields, "browser_registration_proxy_pool").Value)
-                    .Where(value => !string.Equals(value, browserProxy, StringComparison.OrdinalIgnoreCase))
-                    .ToArray();
-                var orderedBrowserPool = new List<string>();
-                if (browserProxy.Length > 0)
-                    orderedBrowserPool.Add(browserProxy);
-                orderedBrowserPool.AddRange(browserPool);
-                string[] paymentQualificationPool = ProxyInputNormalizer.NormalizeList(
-                        Find(fields, "payment_qualification_proxy_pool").Value)
-                    .ToArray();
-                SetPath(root, "proxy.registration", registrationProxy);
-                SetPath(root, "proxy.default", registrationProxy);
-                SetPath(root, "proxy.pool", ToArray(orderedRegistrationPool));
-                // The boxes and the lanes are one route, not two: a non-empty
-                // box writes the lane (creating it when absent) and mirrors the
-                // legacy keys. A BLANK box never touches a lane -- "blank means
-                // leave the backend's route alone" is what the preservation test
-                // pins, and clearing a pool is not something this page can express.
-                if (orderedRegistrationPool.Count > 0)
+                // Preserve untouched proxy values in direct mode and when leaving it.
+                SettingFieldViewModel directMode = Find(fields, "force_direct");
+                bool protectProxyValues = directMode.IsDirty ||
+                    (bool.TryParse(directMode.Value, out bool enabled) && enabled);
+                bool keepProxyRoutes = protectProxyValues && !fields.Any(field =>
+                    field.IsDirty && field.Key is ("registration_proxy" or "registration_proxy_pool"
+                        or "mailbox_proxy" or "mailbox_proxy_pool" or "browser_registration_proxy"
+                        or "browser_registration_proxy_pool" or "payment_qualification_proxy_pool"));
+                if (!keepProxyRoutes)
                 {
-                    SetPath(root, "proxy.lanes.protocol_registration.pool",
-                        ToArray(orderedRegistrationPool));
+                    // Blank stays blank. Writing a hardcoded localhost proxy here turned
+                    // "the operator left this empty" into a persisted route that the
+                    // desktop then forwarded as an explicit --proxy, which suppressed the
+                    // backend's lane pools and pointed fresh installs at a proxy that need
+                    // not exist. An empty box now means "let proxy.default, the lane pools
+                    // and registration_network_preflight decide".
+                    string registrationProxy = ProxyInputNormalizer.Normalize(
+                        Find(fields, "registration_proxy").Value.Trim());
+                    string mailboxProxy = ProxyInputNormalizer.Normalize(
+                        Find(fields, "mailbox_proxy").Value.Trim());
+                    string[] mailboxPool = ProxyInputNormalizer.NormalizeList(
+                            Find(fields, "mailbox_proxy_pool").Value)
+                        .Where(value => !string.Equals(value, mailboxProxy, StringComparison.OrdinalIgnoreCase))
+                        .ToArray();
+                    var orderedMailboxPool = new List<string>();
+                    if (mailboxProxy.Length > 0)
+                        orderedMailboxPool.Add(mailboxProxy);
+                    orderedMailboxPool.AddRange(mailboxPool);
+                    string[] registrationPool = ProxyInputNormalizer.NormalizeList(
+                            Find(fields, "registration_proxy_pool").Value)
+                        .Where(value => !string.Equals(value, registrationProxy, StringComparison.OrdinalIgnoreCase))
+                        .ToArray();
+                    var orderedRegistrationPool = new List<string>();
+                    if (registrationProxy.Length > 0)
+                        orderedRegistrationPool.Add(registrationProxy);
+                    orderedRegistrationPool.AddRange(registrationPool);
+                    string browserProxy = ProxyInputNormalizer.Normalize(
+                        Find(fields, "browser_registration_proxy").Value.Trim());
+                    string[] browserPool = ProxyInputNormalizer.NormalizeList(
+                            Find(fields, "browser_registration_proxy_pool").Value)
+                        .Where(value => !string.Equals(value, browserProxy, StringComparison.OrdinalIgnoreCase))
+                        .ToArray();
+                    var orderedBrowserPool = new List<string>();
+                    if (browserProxy.Length > 0)
+                        orderedBrowserPool.Add(browserProxy);
+                    orderedBrowserPool.AddRange(browserPool);
+                    string[] paymentQualificationPool = ProxyInputNormalizer.NormalizeList(
+                            Find(fields, "payment_qualification_proxy_pool").Value)
+                        .ToArray();
+                    SetPath(root, "proxy.registration", registrationProxy);
+                    SetPath(root, "proxy.default", registrationProxy);
+                    SetPath(root, "proxy.pool", ToArray(orderedRegistrationPool));
+                    // The boxes and the lanes are one route, not two: a non-empty
+                    // box writes the lane (creating it when absent) and mirrors the
+                    // legacy keys. A BLANK box never touches a lane -- "blank means
+                    // leave the backend's route alone" is what the preservation test
+                    // pins, and clearing a pool is not something this page can express.
+                    if (orderedRegistrationPool.Count > 0)
+                    {
+                        SetPath(root, "proxy.lanes.protocol_registration.pool",
+                            ToArray(orderedRegistrationPool));
+                    }
+                    if (orderedMailboxPool.Count > 0)
+                    {
+                        SetPath(root, "proxy.lanes.mailbox.pool", ToArray(orderedMailboxPool));
+                    }
+                    if (orderedBrowserPool.Count > 0)
+                    {
+                        SetPath(root, "proxy.lanes.browser_registration.pool", ToArray(orderedBrowserPool));
+                    }
+                    if (paymentQualificationPool.Length > 0)
+                    {
+                        SetPath(root, "proxy.lanes.payment_qualification.pool", ToArray(paymentQualificationPool));
+                    }
+                    SetPath(root, "proxy.browser_registration", browserProxy);
+                    SetPath(root, "proxy.browser_registration_pool", ToArray(orderedBrowserPool));
+                    SetPath(root, "payment_qualification.proxy_pool", ToArray(paymentQualificationPool));
+                    SetPath(root, "mailbox_proxy", mailboxProxy);
+                    SetPath(root, "mailbox_proxy_pool", ToArray(orderedMailboxPool));
+                    // Only mirror a *configured* registration route into the phone
+                    // lane. `phone_reuse.proxy` has no field of its own in this
+                    // catalog, and `phone_proxy.normalize_proxy_url` falls back to
+                    // `proxy.default` when it is empty -- so blanking it because the
+                    // box was left empty silently disabled the phone exit for an
+                    // operator whose real route is declared under `proxy.lanes.*`.
+                    if (registrationProxy.Length > 0
+                        && (Find(fields, "registration_proxy").IsDirty
+                            || Find(fields, "registration_proxy_pool").IsDirty))
+                        SetPath(root, "phone_reuse.proxy", registrationProxy);
                 }
-                if (orderedMailboxPool.Count > 0)
-                {
-                    SetPath(root, "proxy.lanes.mailbox.pool", ToArray(orderedMailboxPool));
-                }
-                if (orderedBrowserPool.Count > 0)
-                {
-                    SetPath(root, "proxy.lanes.browser_registration.pool", ToArray(orderedBrowserPool));
-                }
-                if (paymentQualificationPool.Length > 0)
-                {
-                    SetPath(root, "proxy.lanes.payment_qualification.pool", ToArray(paymentQualificationPool));
-                }
-                SetPath(root, "proxy.browser_registration", browserProxy);
-                SetPath(root, "proxy.browser_registration_pool", ToArray(orderedBrowserPool));
-                SetPath(root, "payment_qualification.proxy_pool", ToArray(paymentQualificationPool));
-                SetPath(root, "mailbox_proxy", mailboxProxy);
-                SetPath(root, "mailbox_proxy_pool", ToArray(orderedMailboxPool));
-                // Only mirror a *configured* registration route into the phone
-                // lane. `phone_reuse.proxy` has no field of its own in this
-                // catalog, and `phone_proxy.normalize_proxy_url` falls back to
-                // `proxy.default` when it is empty -- so blanking it because the
-                // box was left empty silently disabled the phone exit for an
-                // operator whose real route is declared under `proxy.lanes.*`.
-                if (registrationProxy.Length > 0
-                    && (Find(fields, "registration_proxy").IsDirty
-                        || Find(fields, "registration_proxy_pool").IsDirty))
-                    SetPath(root, "phone_reuse.proxy", registrationProxy);
 
                 // The shared protocol proxy pool is intentionally no longer
                 // editable from Settings.  Batch protocol payment owns its
                 // checkout/approve pools; preserve any legacy global value.
                 SetPath(root, "protocol_payments.enabled_methods", ToArray(ParseList(Find(fields, "protocol_enabled_methods").Value)));
                 SetPath(root, "protocol_payments.matrix", matrix);
-                SetPath(root, "paypal.proxies", ToArray(ProxyInputNormalizer.NormalizeList(
-                    Find(fields, "paypal_proxy").Value)));
+                SettingFieldViewModel paypalProxy = Find(fields, "paypal_proxy");
+                if (!protectProxyValues || paypalProxy.IsDirty)
+                    SetPath(root, "paypal.proxies", ToArray(ProxyInputNormalizer.NormalizeList(paypalProxy.Value)));
                 SetPath(root, "paypal.billing_regions", ToArray(new[] { Find(fields, "paypal_billing_region").Value.Trim().ToUpperInvariant() }));
 
                 // Python's mailbox_remail falls back to service_mode "code" when the key is

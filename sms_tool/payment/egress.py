@@ -181,6 +181,10 @@ def assert_egress_countries(
     Raises :class:`EgressCheckError` on mismatch or probe failure; returns
     silently when the gate is disabled or a stage carries no expectation.
     """
+    from ..config.runtime import force_direct
+
+    if force_direct(runtime_config):
+        return
     enabled, timeout, ttl, failure_cooldown = _gate_settings(runtime_config)
     if not enabled:
         return

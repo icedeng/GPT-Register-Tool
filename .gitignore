@@ -148,3 +148,4 @@ rust/*/python/**/__pycache__/
 rust/*/python/**/*.pyd
 rust/*/python/**/*.so
 rust/*/python/**/*.dylib
+.DS_Store

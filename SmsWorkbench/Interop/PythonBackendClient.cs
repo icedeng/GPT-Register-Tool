@@ -167,6 +167,11 @@ namespace SmsWorkbench.Interop
             startInfo.Environment[ApplicationPaths.ConfigDirectoryEnvironmentVariable] = _paths.ConfigDirectory;
             foreach (KeyValuePair<string, string> variable in routed.Environment)
                 startInfo.Environment[variable.Key] = variable.Value ?? "";
+            if (WorkbenchSettingsResolver.ForceDirect(_settings))
+            {
+                foreach (string variable in ProxyArgumentTransport.Routes.Values)
+                    startInfo.Environment.Remove(variable);
+            }
             return startInfo;
         }
 

@@ -24,7 +24,6 @@ namespace SmsWorkbench.Services
     public sealed class DesktopEgress : IDesktopEgress, IDisposable
     {
         private readonly HttpClient client;
-        private readonly bool viaProxy;
 
         public DesktopEgress(ISettingsService settings, Serilog.ILogger logger)
         {
@@ -34,7 +33,7 @@ namespace SmsWorkbench.Services
             // lane already exists, and a second knob would only invite the two to
             // disagree.
             string proxy = ResolveMailboxLaneProxy(settings, logger);
-            viaProxy = proxy.Length > 0;
+            bool viaProxy = proxy.Length > 0;
 
             var transport = new SocketsHttpHandler
             {
@@ -46,7 +45,7 @@ namespace SmsWorkbench.Services
             };
             // The guard sits in front of the transport, so every request is checked
             // and logged in exactly one place.
-            var guard = new EgressGuard(logger, viaProxy) { InnerHandler = transport };
+            var guard = new EgressGuard(logger, settings, viaProxy) { InnerHandler = transport };
             client = new HttpClient(guard) { Timeout = TimeSpan.FromSeconds(60) };
         }
 
@@ -119,12 +118,27 @@ namespace SmsWorkbench.Services
         private sealed class EgressGuard : DelegatingHandler
         {
             private readonly Serilog.ILogger logger;
-            private readonly bool viaProxy;
+            private readonly ISettingsService settings;
+            private readonly HttpMessageInvoker? direct;
 
-            internal EgressGuard(Serilog.ILogger logger, bool viaProxy)
+            internal EgressGuard(Serilog.ILogger logger, ISettingsService settings, bool viaProxy)
             {
                 this.logger = logger;
-                this.viaProxy = viaProxy;
+                this.settings = settings;
+                if (viaProxy)
+                {
+                    direct = new HttpMessageInvoker(new SocketsHttpHandler
+                    {
+                        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+                        UseProxy = false,
+                    });
+                }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) direct?.Dispose();
+                base.Dispose(disposing);
             }
 
             protected override async Task<HttpResponseMessage> SendAsync(
@@ -142,13 +156,16 @@ namespace SmsWorkbench.Services
                 }
 
                 long started = Environment.TickCount64;
-                HttpResponseMessage response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                bool forceDirect = direct != null && WorkbenchSettingsResolver.ForceDirect(settings);
+                HttpResponseMessage response = forceDirect
+                    ? await direct!.SendAsync(request, cancellationToken).ConfigureAwait(false)
+                    : await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
                 logger.Debug(
                     "Desktop egress {Host} {Status} {ElapsedMs}ms proxy={ViaProxy}",
                     uri!.Host,
                     (int)response.StatusCode,
                     Environment.TickCount64 - started,
-                    viaProxy);
+                    direct != null && !forceDirect);
                 return response;
             }
         }

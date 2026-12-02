@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
+from ..config.runtime import force_direct
 from .entry import normalize_proxy_url
 
 
@@ -47,6 +48,8 @@ def canonical_lane_pool(config: Mapping[str, Any] | None, lane: str) -> list[str
     the default: every resolver then keeps using its legacy keys unchanged.
     Accepts either a bare list or ``{"pool"|"proxies"|"default": [...]}``.
     """
+    if force_direct(config):
+        return None
     lanes = _section(_section(config, "proxy"), "lanes")
     entry = lanes.get(lane)
     if entry is None:
@@ -64,6 +67,8 @@ def canonical_payment_pools(config: Mapping[str, Any] | None) -> dict[str, list[
     Shape: ``{"pools": {"US": [...], "JP": [...]}, "default": [...]}``; a bare
     list is accepted as the default pool.  Returns ``None`` when absent.
     """
+    if force_direct(config):
+        return None
     lanes = _section(_section(config, "proxy"), "lanes")
     entry = lanes.get("payment")
     if entry is None:
@@ -92,6 +97,8 @@ def proxy_pool_for(config: Mapping[str, Any] | None, lane: str) -> list[str]:
     the registration pool as a legacy fallback. Persisted accounts can further
     restore their exact registration affinity in ``select_operation_proxy``.
     """
+    if force_direct(config):
+        return []
     canonical = canonical_lane_pool(config, lane)
     if canonical:
         return canonical
@@ -206,6 +213,8 @@ def operation_proxy_candidates(
     which every desktop-launched command also sends as ``explicit``.  Ordering
     here is the only place that decision is made -- callers must not re-sort.
     """
+    if force_direct(config):
+        return ()
     ordered: list[OperationProxyCandidate] = []
 
     def append(values: Sequence[str], source: str) -> None:

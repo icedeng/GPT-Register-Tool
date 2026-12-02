@@ -50,6 +50,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from ..config.runtime import force_direct
 from .entry import parse_proxy, proxy_to_url
 from .routing import canonical_lane_pool, canonical_payment_pools, parse_lane_proxy_pool, proxy_pool_for
 
@@ -194,6 +195,8 @@ def resolve_registration(config: Mapping[str, Any] | None, *, lane: str = "proto
 
 def resolve_mailbox(config: Mapping[str, Any] | None, *, operation_proxy: str | None = None) -> list[str]:
     """Mailbox/OTP pool; canonical ``proxy.lanes.mailbox`` wins when declared."""
+    if force_direct(config):
+        return []
     canonical = _canonical(config, MAILBOX)
     if canonical:
         values = list(canonical)
@@ -226,6 +229,8 @@ def resolve_payment_qualification(config: Mapping[str, Any] | None) -> list[str]
     back to the promotion lane and, because such exits are typically
     ChatGPT-only, aborts with ``stripe_unreachable`` before creating a Checkout.
     """
+    if force_direct(config):
+        return []
     canonical = canonical_lane_pool(config, QUALIFICATION)
     if canonical:
         return canonical

@@ -133,6 +133,10 @@ def resolve_account_proxy(
     config: Mapping[str, Any] | None = None,
 ) -> str | None:
     """Resolve a saved account's original proxy; fallback is legacy-only."""
+    from ..config.runtime import force_direct
+
+    if force_direct(config):
+        return None
     identity = account_identity(account)
     affinity = identity.get("proxy_affinity") or {}
     if affinity:

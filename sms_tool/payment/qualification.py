@@ -162,9 +162,12 @@ def configured_qualification_proxy_pool(config: Any = None) -> list[str]:
     deny ``api.stripe.com`` at the proxy tunnel (measured 2026-10-27).
     """
     from ..config import CFG
+    from ..config.runtime import force_direct
     from ..proxy.routing import canonical_lane_pool, parse_lane_proxy_pool
 
     source = config if isinstance(config, Mapping) else CFG
+    if force_direct(source):
+        return []
     canonical = canonical_lane_pool(source, "payment_qualification")
     if canonical:
         return canonical

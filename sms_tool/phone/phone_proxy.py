@@ -19,6 +19,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from ..config.runtime import force_direct
 from ..kernel.native_loader import load_native_module
 
 _NATIVE_PHONE_PROXY = load_native_module(
@@ -233,6 +234,8 @@ def fetch_proxy_from_api(api_url: str, country_iso: str = "") -> dict:
 
 
 def configured_base_proxy(explicit_proxy: str | None = None) -> str:
+    if force_direct(CFG):
+        return ""
     if explicit_proxy:
         return normalize_proxy_url(str(explicit_proxy).strip())
     pcfg = phone_proxy_cfg()
@@ -448,7 +451,7 @@ def select_phone_proxy(
     pcfg = phone_proxy_cfg()
     country_iso = phone_country_iso(country, provider=provider, cfg=country_cfg)
     api_fetch = {}
-    api_url = "" if explicit_proxy else _configured_proxy_api_url()
+    api_url = "" if explicit_proxy or force_direct(CFG) else _configured_proxy_api_url()
     if api_url:
         api_fetch = fetch_proxy_from_api(api_url, country_iso)
         base = str(api_fetch.get("proxy") or "") if api_fetch.get("ok") else ""

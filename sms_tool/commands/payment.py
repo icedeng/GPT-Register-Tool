@@ -59,6 +59,10 @@ def _safe_int(value: Any, default: int = 0) -> int:
 
 
 def protocol_proxy_pool(config: Mapping[str, Any]) -> list[str]:
+    from ..config.runtime import force_direct
+
+    if force_direct(config):
+        return []
     _raw_protocol: object = config.get("protocol_payments")
     protocol: dict = _raw_protocol if isinstance(_raw_protocol, dict) else {}
     configured = protocol.get("proxy_pool") or []

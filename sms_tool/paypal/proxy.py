@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import requests
 
+from ..config.runtime import force_direct
 from ..kernel.native_loader import load_native_module
 from ..proxy.entry import (
     normalize_proxy_url as _normalize_proxy_url,
@@ -506,6 +507,8 @@ def _rank_stage_proxy(
 
 
 def _proxies_from_config(cfg: dict, checkout_country: str = "", target_country: str = "") -> StageProxies:
+    if force_direct(cfg):
+        return StageProxies()
     """Resolve payment stage proxies from the static ``paypal.stage_proxies`` config."""
     # Function-local on purpose: ``import_layer_ratchet`` forbids the paypal ->
     # payment direction (payment is the outer layer), and ``payment.routing``
@@ -660,6 +663,8 @@ def resolve_stage_proxies(
     ``promotion`` is deliberately opt-in: it never falls back to the single
     proxy, because a promotion update from the wrong region is worse than none.
     """
+    if force_direct():
+        return StageProxies()
     single = str(single_proxy or "").strip()
     provider_single = str(provider_argument or "").strip() or single
 

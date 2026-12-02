@@ -43,6 +43,7 @@ from collections.abc import Mapping
 from curl_cffi import requests as curl_requests
 
 from ..config import ConfigInput, current_config_data, resolve_runtime_config
+from ..config.runtime import force_direct
 from ..kernel.paths import resolve_config_file
 from ..providers import outlook_imap_client
 from ..providers import mailbox_gmail
@@ -317,6 +318,8 @@ def _configured_mailbox_proxy(runtime_config: ConfigInput = None):
 
 
 def resolve_mailbox_proxy(proxy=None, runtime_config: ConfigInput = None):
+    if force_direct(_config_data(runtime_config)):
+        return ""
     return _configured_mailbox_proxy(runtime_config) or _normalize_mailbox_proxy(proxy)
 
 
@@ -328,6 +331,8 @@ def mailbox_proxy_candidates(proxy=None, runtime_config: ConfigInput = None):
     proxy instead of retrying the same dead local route for the full OTP wait.
     """
     config = _config_data(runtime_config)
+    if force_direct(config):
+        return [""]
     email_cfg = mailbox_email_config(runtime_config)
     _raw_proxy_cfg: object = config.get("proxy")
     proxy_cfg: Mapping = _raw_proxy_cfg if isinstance(_raw_proxy_cfg, Mapping) else {}
